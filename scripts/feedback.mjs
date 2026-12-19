@@ -4,7 +4,7 @@
 // Once a day:
 //   1. Parse posted/archive.md and find entries 24h-7d old with empty
 //      engagement metrics.
-//   2. Hit twitterapi.io's tweets-by-id endpoint with their tweet IDs.
+//   2. Query the selected metrics provider with their tweet IDs.
 //   3. Write Likes/Reposts/Replies/Bookmarks/Views back into the archive
 //      in-place.
 //   4. Recompute the "Top performing" block in sources/x-profile/latest.md
@@ -20,12 +20,12 @@
 //   --limit=20     cap the number of tweets fetched in a single run
 //
 // Auth:
-//   TWITTERAPI_IO_KEY in env (or .env.local).
+//   TWITTERAPI_IO_KEY or X_FEEDBACK_PROVIDER=blipbird with BLIPBIRD_API_KEY.
 
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-import { makeTwitterApi } from './lib/twitterapi-io.mjs';
+import { feedbackLookup } from './lib/twitterapi-io.mjs';
 import {
   parseArchive,
   pendingFeedback,
@@ -84,18 +84,12 @@ async function main() {
     return;
   }
 
-  const apiKey = process.env.TWITTERAPI_IO_KEY;
-  if (!apiKey) {
-    console.error('TWITTERAPI_IO_KEY not set — add it to .env.local or env.');
-    process.exit(1);
-  }
-
-  const api = makeTwitterApi(apiKey);
   let fetched;
   try {
-    fetched = await api.tweetsByIds({ ids: pending.map((e) => e.tweetId) });
+    const lookup = feedbackLookup();
+    fetched = await lookup({ ids: pending.map((e) => e.tweetId) });
   } catch (err) {
-    console.error(`twitterapi.io fetch failed: ${err.message}`);
+    console.error(`feedback lookup failed: ${err.message}`);
     process.exit(1);
   }
 
