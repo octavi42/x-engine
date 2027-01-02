@@ -2,6 +2,12 @@
 
 Personal X/Twitter content engine powered by Claude Code scheduled tasks.
 
+## Refreshing archive metrics
+
+For `npm run feedback`, set `X_FEEDBACK_PROVIDER=blipbird` and `BLIPBIRD_API_KEY` in `.env.local`. The scheduled job needs both values passed explicitly to its feedback step. Lookups are billed per returned post. Missing IDs remain unstamped. Use `npm run feedback:dry` to preview the pending entries without an API call.
+
+Remove those variables to restore `TWITTERAPI_IO_KEY` lookup (TwitterAPI.io has shut down). This setting only applies to archive feedback. It does not enable hunt, peer research or posting.
+
 ## Adding a new project
 
 Drop a `.md` file in `config/projects/` with this format:

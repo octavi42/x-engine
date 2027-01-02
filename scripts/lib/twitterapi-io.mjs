@@ -6,24 +6,25 @@ const BASE = 'https://api.twitterapi.io';
 // for healthy responses; anything slower is a problem worth surfacing.
 const TIMEOUT_MS = 8_000;
 
-function client(apiKey) {
+function client(apiKey, base = BASE) {
   if (!apiKey) throw new Error('TWITTERAPI_IO_KEY not set');
   return async function call(path, params = {}) {
-    const url = new URL(BASE + path);
+    const url = new URL(base + path);
     for (const [k, v] of Object.entries(params)) {
       if (v === undefined || v === null) continue;
       url.searchParams.set(k, String(v));
     }
     const res = await fetch(url, {
       headers: { 'x-api-key': apiKey },
+      redirect: 'error',
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!res.ok) {
       const body = await res.text().catch(() => '');
-      throw new Error(`twitterapi.io ${res.status}: ${body.slice(0, 200)}`);
+      throw new Error(`${url.hostname} ${res.status}: ${body.slice(0, 200)}`);
     }
     const json = await res.json();
-    if (json.status === 'error') throw new Error(json.message || 'twitterapi.io error');
+    if (json.status === 'error') throw new Error(json.message || `${url.hostname} error`);
     return json;
   };
 }
@@ -48,9 +49,22 @@ function normalizeTweet(t) {
   };
 }
 
-export function makeTwitterApi(apiKey) {
-  const call = client(apiKey);
+// Feedback is read-only. Choosing a metrics provider must not enable paid
+// searches in hunt or change the peer-posts server's account.
+export function feedbackLookup(env = process.env) {
+  const provider = env.X_FEEDBACK_PROVIDER || 'twitterapi';
+  if (provider === 'twitterapi') return makeTwitterApi(env.TWITTERAPI_IO_KEY).tweetsByIds;
+  if (provider !== 'blipbird') throw new Error('Unknown X_FEEDBACK_PROVIDER');
+  const key = env.BLIPBIRD_API_KEY?.trim();
+  if (!key) throw new Error('BLIPBIRD_API_KEY not set');
+  return twitterMethods(client(key, 'https://api.blipbird.com')).tweetsByIds;
+}
 
+export function makeTwitterApi(apiKey) {
+  return twitterMethods(client(apiKey));
+}
+
+function twitterMethods(call) {
   return {
     async userLastTweets({ userName, includeReplies = false, sinceDate, max = 20, maxPages = Infinity }) {
       const out = [];
